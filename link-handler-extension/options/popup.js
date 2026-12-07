@@ -1,11 +1,27 @@
 // getConfig / saveConfig 由 classic 脚本 config.js 提供（理由见 options.js 头部）
 import { i18n } from './i18n.js';
 
+async function getActiveTab() {
+  if (typeof chrome === 'undefined' || !chrome.tabs) return null;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab || null;
+}
+
+function flashProcessButton(message, resetText = i18n.getMessage('processNow')) {
+  const button = document.getElementById('processNow');
+  button.textContent = message;
+  setTimeout(() => {
+    button.textContent = resetText;
+    i18n.localizePage();
+  }, 1500);
+}
+
 async function init() {
   const config = await getConfig();
 
-  document.getElementById('redirectCount').textContent = config.redirectRules.filter(r => r.enabled !== false).length;
-  document.getElementById('trackingCount').textContent = config.trackingRules.filter(r => r.enabled !== false).length;
+  for (const type of ['redirect', 'tracking']) {
+    document.getElementById(`${type}Count`).textContent = config[`${type}Rules`].filter(rule => rule.enabled !== false).length;
+  }
 
   await updateProcessedStats();
 
@@ -15,14 +31,11 @@ async function init() {
 }
 
 async function updateProcessedStats() {
-  // 非扩展环境直接保留占位符 '-'（与取不到统计时的回落一致）
-  if (typeof chrome === 'undefined' || !chrome.tabs) return;
-  const totalProcessedDom = document.getElementById('totalProcessed');
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = await getActiveTab();
     if (!tab) return;
     const response = await chrome.tabs.sendMessage(tab.id, { action: 'getStats' });
-    totalProcessedDom.textContent = response && response.totalProcessed > 0
+    document.getElementById('totalProcessed').textContent = response && response.totalProcessed > 0
       ? response.totalProcessed.toString()
       : '0';
   } catch {
@@ -31,39 +44,26 @@ async function updateProcessedStats() {
 }
 
 async function processCurrentPage() {
-  // 非扩展环境静默跳过（无活动标签页可处理）
-  if (typeof chrome === 'undefined' || !chrome.tabs) return;
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab) {
-      await chrome.tabs.sendMessage(tab.id, { action: 'reprocess' });
+    const tab = await getActiveTab();
+    if (!tab) return;
+    await chrome.tabs.sendMessage(tab.id, { action: 'reprocess' });
 
-      // 批处理走 requestIdleCallback，分两次刷新统计以拿到较新的结果
-      setTimeout(() => updateProcessedStats(), 500);
-      setTimeout(() => updateProcessedStats(), 1500);
+    // 批处理走 requestIdleCallback，分两次刷新统计以拿到较新的结果
+    setTimeout(() => updateProcessedStats(), 500);
+    setTimeout(() => updateProcessedStats(), 1500);
 
-      const btn = document.getElementById('processNow');
-      const originalText = btn.textContent;
-      btn.textContent = i18n.getMessage('processingSuccess');
-      setTimeout(() => {
-        btn.textContent = originalText;
-        i18n.localizePage();
-      }, 1500);
-    }
+    const originalText = document.getElementById('processNow').textContent;
+    flashProcessButton(i18n.getMessage('processingSuccess'), originalText);
   } catch (e) {
     console.error('[Link Handler] Failed to process page:', e);
-    const btn = document.getElementById('processNow');
-    btn.textContent = i18n.getMessage('processingError');
-    setTimeout(() => {
-      btn.textContent = i18n.getMessage('processNow');
-      i18n.localizePage();
-    }, 1500);
+    flashProcessButton(i18n.getMessage('processingError'));
   }
 }
 
 async function initWhitelistToggle(config) {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = await getActiveTab();
     if (!tab || !tab.url) return;
 
     const url = new URL(tab.url);
@@ -110,8 +110,7 @@ async function handleWhitelistToggle(e, hostname, tabId) {
     const config = await getConfig();
     if (!Array.isArray(config.whitelist)) config.whitelist = [];
 
-    let cleanHostname = hostname;
-    if (cleanHostname.startsWith('www.')) cleanHostname = cleanHostname.slice(4);
+    const cleanHostname = hostname.replace(/^www\./, '');
 
     if (addToWhitelist) {
       if (!config.whitelist.includes(cleanHostname)) {

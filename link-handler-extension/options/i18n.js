@@ -18,16 +18,12 @@ const i18n = {
     'zh-HK': 'zh_TW',
     'zh-MO': 'zh_TW',
     'zh-Hant': 'zh_TW',
-    'en': 'en',
-    'en-US': 'en',
-    'en-GB': 'en',
-    'en-CA': 'en',
-    'en-AU': 'en'
+    'en': 'en', 'en-US': 'en', 'en-GB': 'en', 'en-CA': 'en', 'en-AU': 'en'
   },
 
   translations: {},
 
-  init: async function() {
+  async init() {
     const browserLocale = this.detectBrowserLocale();
     this.currentLocale = browserLocale;
 
@@ -36,7 +32,7 @@ const i18n = {
     this.localizePage();
   },
 
-  detectBrowserLocale: function() {
+  detectBrowserLocale() {
     // 扩展环境优先 chrome.i18n，失败则回落到 navigator.language
     const candidates = [];
     if (typeof chrome !== 'undefined' && chrome.i18n && chrome.i18n.getUILanguage) {
@@ -54,31 +50,27 @@ const i18n = {
     return 'en';
   },
 
-  loadTranslations: async function(locale) {
+  async loadTranslations(locale) {
     // 扩展环境交由 chrome.i18n 处理
-    if (typeof chrome !== 'undefined' && chrome.i18n && chrome.i18n.getMessage) {
-      return;
-    }
+    if (typeof chrome !== 'undefined' && chrome.i18n && chrome.i18n.getMessage) return;
 
-    // 非扩展环境：手动加载翻译文件
+    const load = async name => {
+      const response = await fetch(`../_locales/${name}/messages.json`);
+      if (!response.ok) return false;
+      this.translations = await response.json();
+      return true;
+    };
+
+    // 非扩展环境：手动加载翻译文件，失败时回落英文
     try {
-      const response = await fetch(`../_locales/${locale}/messages.json`);
-      if (response.ok) {
-        this.translations = await response.json();
-      } else {
-        // 加载失败时回落英文
-        const enResponse = await fetch(`../_locales/en/messages.json`);
-        if (enResponse.ok) {
-          this.translations = await enResponse.json();
-        }
-      }
+      if (!await load(locale)) await load('en');
     } catch (e) {
       console.error('[Link Handler] Failed to load translations:', e);
       this.translations = {};
     }
   },
 
-  getMessage: function(key, substitutions) {
+  getMessage(key, substitutions) {
     // 优先使用 chrome.i18n API
     if (typeof chrome !== 'undefined' && chrome.i18n && chrome.i18n.getMessage) {
       const result = chrome.i18n.getMessage(key, substitutions);
@@ -98,7 +90,7 @@ const i18n = {
 
   // 展开消息中的占位符：先按 placeholders 定义展开命名变量（其 content 再做位置替换），
   // 最后替换消息中直接出现的 $1$、$2$… 位置占位符，行为与 chrome.i18n 对齐
-  substitutePlaceholders: function(messageObj, subs) {
+  substitutePlaceholders(messageObj, subs) {
     // 把字符串中的 $1、$1$、$2、$2$… 替换为 subs 对应项（用函数替换，避免 $&、$' 等被特殊解释）
     const replacePositional = (text) => text.replace(/\$([0-9]+)\$?(?![0-9])/g, (match, num) => {
       const index = parseInt(num, 10) - 1;
@@ -106,12 +98,9 @@ const i18n = {
     });
 
     // placeholders 的变量名不区分大小写
-    const placeholders = {};
-    if (messageObj.placeholders) {
-      for (const [name, def] of Object.entries(messageObj.placeholders)) {
-        placeholders[name.toLowerCase()] = def;
-      }
-    }
+    const placeholders = Object.fromEntries(
+      Object.entries(messageObj.placeholders || {}).map(([name, def]) => [name.toLowerCase(), def])
+    );
 
     let message = messageObj.message;
     message = message.replace(/\$([A-Za-z0-9_]+)\$/g, (match, name) => {
@@ -121,7 +110,7 @@ const i18n = {
     return replacePositional(message);
   },
 
-  localizePage: function() {
+  localizePage() {
     I18N_BINDINGS.forEach(({ attr, apply }) => {
       document.querySelectorAll(`[${attr}]`).forEach(el => {
         const key = el.getAttribute(attr);

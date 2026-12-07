@@ -22,130 +22,76 @@ function init(context) {
   });
 }
 
+function textField(id, labelKey, placeholderKey, fullWidth = false) {
+  return `<div class="form-group${fullWidth ? ' full-width' : ''}">
+    <label for="${id}">${i18n.getMessage(labelKey)}</label>
+    <input type="text" id="${id}" placeholder="${i18n.getMessage(placeholderKey)}">
+  </div>`;
+}
+
+function tagField(inputId, field, labelKey, values) {
+  return `<div class="form-row">
+    <div class="form-group full-width">
+      <label for="${inputId}">${i18n.getMessage(labelKey)}</label>
+      <div class="tags-input" data-field="${field}">
+        ${values.map(value => deps.tagHtml(value)).join('')}
+        <input type="text" id="${inputId}" placeholder="${i18n.getMessage('attrsPlaceholder')}">
+      </div>
+    </div>
+  </div>`;
+}
+
 // type: 'redirect' | 'tracking'；editIndex 为 null 表示添加新规则
 function open(type, editIndex = null) {
   currentModalType = type;
   currentEditIndex = editIndex;
   modalTriggerEl = document.activeElement;
   const modal = document.getElementById('ruleModal');
-  const title = document.getElementById('ruleModalTitle');
   const body = document.getElementById('ruleModalBody');
-  const confirmBtn = document.getElementById('confirmRuleModal');
-
-  const config = deps.getConfig();
   const isEdit = editIndex !== null;
-  const rule = isEdit
-    ? (type === 'redirect' ? config.redirectRules[editIndex] : config.trackingRules[editIndex])
-    : null;
+  const rule = isEdit ? deps.getConfig()[`${type}Rules`][editIndex] : null;
 
-  title.textContent = isEdit
-    ? i18n.getMessage('editRule')
-    : i18n.getMessage('addRule');
-  confirmBtn.textContent = isEdit
-    ? i18n.getMessage('save')
-    : i18n.getMessage('addRule');
+  document.getElementById('ruleModalTitle').textContent = i18n.getMessage(isEdit ? 'editRule' : 'addRule');
+  document.getElementById('confirmRuleModal').textContent = i18n.getMessage(isEdit ? 'save' : 'addRule');
 
-  if (type === 'redirect') {
-    body.innerHTML = `
-      <div class="modal-form">
-        <div class="form-row">
-          <div class="form-group full-width checkbox-group">
-            <label class="checkbox-label">
-              <input type="checkbox" id="modalRuleEnabled" ${!isEdit || (rule && rule.enabled !== false) ? 'checked' : ''}>
-              <span>${i18n.getMessage('enabled')}</span>
-            </label>
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="modalRuleDomain">${i18n.getMessage('domain')}</label>
-            <input type="text" id="modalRuleDomain" placeholder="${i18n.getMessage('domainPlaceholder')}">
-          </div>
-          <div class="form-group">
-            <label for="modalRuleParam">${i18n.getMessage('param')}</label>
-            <input type="text" id="modalRuleParam" placeholder="${i18n.getMessage('paramPlaceholder')}">
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group full-width">
-            <label for="modalRulePathPattern">${i18n.getMessage('pathPattern')}</label>
-            <input type="text" id="modalRulePathPattern" placeholder="${i18n.getMessage('pathPatternPlaceholder')}">
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group full-width">
-            <label for="modalRuleDesc">${i18n.getMessage('description')}</label>
-            <input type="text" id="modalRuleDesc" placeholder="${i18n.getMessage('descPlaceholder')}">
-          </div>
-        </div>
+  const domain = textField('modalRuleDomain', 'domain', 'domainPlaceholder');
+  const secondField = type === 'redirect'
+    ? textField('modalRuleParam', 'param', 'paramPlaceholder')
+    : textField('modalRuleDesc', 'description', 'descPlaceholder');
+  const specificFields = type === 'redirect'
+    ? `<div class="form-row">${textField('modalRulePathPattern', 'pathPattern', 'pathPatternPlaceholder', true)}</div>
+       <div class="form-row">${textField('modalRuleDesc', 'description', 'descPlaceholder', true)}</div>`
+    : tagField('modalRemoveAttrsInput', 'modalRemoveAttributes', 'removeAttributes', rule?.removeAttributes || []) +
+      tagField('modalCleanUrlParamsInput', 'modalCleanUrlParams', 'cleanUrlParams', rule?.cleanUrlParams || []);
+
+  body.innerHTML = `<div class="modal-form">
+    <div class="form-row">
+      <div class="form-group full-width checkbox-group">
+        <label class="checkbox-label">
+          <input type="checkbox" id="modalRuleEnabled" ${!isEdit || (rule && rule.enabled !== false) ? 'checked' : ''}>
+          <span>${i18n.getMessage('enabled')}</span>
+        </label>
       </div>
-    `;
-  } else {
-    const removeAttrs = isEdit && rule && rule.removeAttributes ? rule.removeAttributes : [];
-    const cleanParams = isEdit && rule && rule.cleanUrlParams ? rule.cleanUrlParams : [];
+    </div>
+    <div class="form-row">${domain}${secondField}</div>
+    ${specificFields}
+  </div>`;
 
-    body.innerHTML = `
-      <div class="modal-form">
-        <div class="form-row">
-          <div class="form-group full-width checkbox-group">
-            <label class="checkbox-label">
-              <input type="checkbox" id="modalRuleEnabled" ${!isEdit || (rule && rule.enabled !== false) ? 'checked' : ''}>
-              <span>${i18n.getMessage('enabled')}</span>
-            </label>
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="modalRuleDomain">${i18n.getMessage('domain')}</label>
-            <input type="text" id="modalRuleDomain" placeholder="${i18n.getMessage('domainPlaceholder')}">
-          </div>
-          <div class="form-group">
-            <label for="modalRuleDesc">${i18n.getMessage('description')}</label>
-            <input type="text" id="modalRuleDesc" placeholder="${i18n.getMessage('descPlaceholder')}">
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group full-width">
-            <label for="modalRemoveAttrsInput">${i18n.getMessage('removeAttributes')}</label>
-            <div class="tags-input" data-field="modalRemoveAttributes">
-              ${removeAttrs.map(attr => deps.tagHtml(attr)).join('')}
-              <input type="text" id="modalRemoveAttrsInput" placeholder="${i18n.getMessage('attrsPlaceholder')}">
-            </div>
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group full-width">
-            <label for="modalCleanUrlParamsInput">${i18n.getMessage('cleanUrlParams')}</label>
-            <div class="tags-input" data-field="modalCleanUrlParams">
-              ${cleanParams.map(param => deps.tagHtml(param)).join('')}
-              <input type="text" id="modalCleanUrlParamsInput" placeholder="${i18n.getMessage('attrsPlaceholder')}">
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
+  // 通过 DOM 属性填充编辑值，避免规则字段中的引号造成属性注入
+  for (const [selector, key, fallback] of [
+    ['#modalRuleDomain', 'domain', ''],
+    ['#modalRuleParam', 'param', 'target'],
+    ['#modalRulePathPattern', 'pathPattern', ''],
+    ['#modalRuleDesc', 'description', '']
+  ]) {
+    const input = body.querySelector(selector);
+    if (input) input.value = rule ? (rule[key] || '') : fallback;
   }
-
-  // 通过 DOM 属性填充编辑值，避免把规则字段拼进 HTML 属性（引号可导致属性注入）
-  const domainInput = body.querySelector('#modalRuleDomain');
-  if (domainInput) domainInput.value = isEdit && rule ? (rule.domain || '') : '';
-  const paramInput = body.querySelector('#modalRuleParam');
-  if (paramInput) paramInput.value = isEdit && rule ? (rule.param || '') : 'target';
-  const pathInput = body.querySelector('#modalRulePathPattern');
-  if (pathInput) pathInput.value = isEdit && rule ? (rule.pathPattern || '') : '';
-  const descInput = body.querySelector('#modalRuleDesc');
-  if (descInput) descInput.value = isEdit && rule ? (rule.description || '') : '';
 
   modal.classList.add('show');
   document.addEventListener('keydown', handleKeydown, true);
-
-  // 仅跟踪规则有标签输入
-  if (type === 'tracking') {
-    deps.bindTagInputEvents(body);
-  }
-
-  const firstInput = body.querySelector('input[type="text"]');
-  if (firstInput) firstInput.focus();
+  if (type === 'tracking') deps.bindTagInputEvents(body);
+  body.querySelector('input[type="text"]')?.focus();
 }
 
 function close() {
@@ -199,32 +145,33 @@ async function confirm() {
   const confirmBtn = document.getElementById('confirmRuleModal');
   if (confirmBtn.disabled) return;
 
+  const modalType = currentModalType;
+  if (modalType !== 'redirect' && modalType !== 'tracking') return;
   const config = deps.getConfig();
+  const rulesKey = `${modalType}Rules`;
+  const rules = config[rulesKey];
+  const previousRules = rules.slice();
   const enabled = body.querySelector('#modalRuleEnabled').checked;
   const isEdit = currentEditIndex !== null;
-  const modalType = currentModalType;
-  const previousRules = modalType === 'redirect'
-    ? config.redirectRules.slice()
-    : config.trackingRules.slice();
+  const domainInput = body.querySelector('#modalRuleDomain');
+  const domain = domainInput.value.trim().toLowerCase();
+  const description = body.querySelector('#modalRuleDesc').value.trim();
 
+  if (!domain) {
+    fail(domainInput, 'domainRequired');
+    return;
+  }
+  if (!isValidHostname(domain)) {
+    fail(domainInput, 'domainInvalid');
+    return;
+  }
+
+  let ruleData;
   if (modalType === 'redirect') {
-    const domainInput = body.querySelector('#modalRuleDomain');
     const paramInput = body.querySelector('#modalRuleParam');
     const pathInput = body.querySelector('#modalRulePathPattern');
-    const descInput = body.querySelector('#modalRuleDesc');
-    const domain = domainInput.value.trim().toLowerCase();
     const param = paramInput.value.trim();
     const pathPattern = pathInput.value.trim();
-    const description = descInput.value.trim();
-
-    if (!domain) {
-      fail(domainInput, 'domainRequired');
-      return;
-    }
-    if (!isValidHostname(domain)) {
-      fail(domainInput, 'domainInvalid');
-      return;
-    }
     if (!param) {
       fail(paramInput, 'paramRequired');
       return;
@@ -235,79 +182,44 @@ async function confirm() {
     }
 
     // 以旧规则为基础展开，保留 UI 未覆盖的字段
-    const ruleData = {
-      ...(isEdit ? config.redirectRules[currentEditIndex] : {}),
-      id: isEdit ? config.redirectRules[currentEditIndex].id : createRuleId('redirect'),
+    ruleData = {
+      ...(isEdit ? rules[currentEditIndex] : {}),
+      id: isEdit ? rules[currentEditIndex].id : createRuleId(modalType),
       domain,
       param,
       enabled,
       description
     };
-    if (pathPattern) {
-      ruleData.pathPattern = pathPattern;
-    } else {
-      delete ruleData.pathPattern;
-    }
-
-    if (isEdit) {
-      config.redirectRules[currentEditIndex] = ruleData;
-    } else {
-      config.redirectRules.push(ruleData);
-    }
-  } else if (modalType === 'tracking') {
-    const domainInput = body.querySelector('#modalRuleDomain');
-    const descInput = body.querySelector('#modalRuleDesc');
-    const domain = domainInput.value.trim().toLowerCase();
-    const description = descInput.value.trim();
-
-    if (!domain) {
-      fail(domainInput, 'domainRequired');
-      return;
-    }
-    if (!isValidHostname(domain)) {
-      fail(domainInput, 'domainInvalid');
-      return;
-    }
-
-    const removeAttrs = deps.collectTagValues(body, 'modalRemoveAttributes');
-    const cleanParams = deps.collectTagValues(body, 'modalCleanUrlParams');
-    if (!removeAttrs.every(isValidAttributeName)) {
+    if (pathPattern) ruleData.pathPattern = pathPattern;
+    else delete ruleData.pathPattern;
+  } else {
+    const removeAttributes = deps.collectTagValues(body, 'modalRemoveAttributes');
+    const cleanUrlParams = deps.collectTagValues(body, 'modalCleanUrlParams');
+    if (!removeAttributes.every(isValidAttributeName)) {
       fail(body.querySelector('#modalRemoveAttrsInput'), 'attributeInvalid');
       return;
     }
 
-    // 以旧规则为基础展开，保留 UI 未覆盖的字段
-    const ruleData = {
-      ...(isEdit ? config.trackingRules[currentEditIndex] : {}),
-      id: isEdit ? config.trackingRules[currentEditIndex].id : createRuleId('tracking'),
+    ruleData = {
+      ...(isEdit ? rules[currentEditIndex] : {}),
+      id: isEdit ? rules[currentEditIndex].id : createRuleId(modalType),
       domain,
       enabled,
       description,
-      removeAttributes: removeAttrs,
-      cleanUrlParams: cleanParams
+      removeAttributes,
+      cleanUrlParams
     };
-
-    if (isEdit) {
-      config.trackingRules[currentEditIndex] = ruleData;
-    } else {
-      config.trackingRules.push(ruleData);
-    }
-  } else {
-    return;
   }
+
+  if (isEdit) rules[currentEditIndex] = ruleData;
+  else rules.push(ruleData);
 
   confirmBtn.disabled = true;
   let success = false;
   try {
     success = await deps.saveNow(config);
   } finally {
-    if (!success) {
-      if (modalType === 'redirect') {
-        config.redirectRules = previousRules;
-      } else {
-        config.trackingRules = previousRules;
-      }
-    }
+    if (!success) config[rulesKey] = previousRules;
     confirmBtn.disabled = false;
   }
 

@@ -6,8 +6,7 @@ import * as RuleModal from './rule-modal.js';
 
 let currentConfig = null;
 
-let redirectSearchKeyword = '';
-let trackingSearchKeyword = '';
+const searchKeywords = { redirect: '', tracking: '' };
 let toastTimer = null;
 let saveDebounceTimer = null;
 
@@ -40,15 +39,11 @@ function debouncedSave() {
   saveDebounceTimer = setTimeout(() => saveNow(currentConfig), TIMING.SAVE_DEBOUNCE);
 }
 
-// 转义 HTML 特殊字符（输出会用于元素内容和双引号属性值两种上下文，引号必须一并转义）
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+// 同时用于元素内容和属性值，引号也必须转义
 function escapeHtml(text) {
-  if (!text) return '';
-  const div = document.createElement('div');
-  div.textContent = text;
-  // textContent->innerHTML 只转义 & < >，引号需手动补上，否则拼进属性值会被提前闭合
-  return div.innerHTML
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  return String(text || '').replace(/[&<>"']/g, char => HTML_ESCAPES[char]);
 }
 
 // 标签内部 HTML（不含 .tag 外壳）：拼字符串与写入已创建节点共用同一份结构，
@@ -63,8 +58,7 @@ function tagHtml(value) {
 
 function renderAll() {
   renderGlobalSettings();
-  renderRedirectRules();
-  renderTrackingRules();
+  Object.keys(searchKeywords).forEach(renderRules);
   renderWhitelist();
 }
 
@@ -88,33 +82,18 @@ async function init() {
 }
 
 function renderWhitelist() {
-  const container = document.getElementById('whitelistContainer');
-  container.innerHTML = '';
-
   const whitelist = currentConfig.whitelist || [];
-
-  if (whitelist.length === 0) {
-    // 容器是 <ul>，空态也用 <li> 保持列表结构合法
-    container.innerHTML = `<li class="empty-state">${i18n.getMessage('noWhitelistDomains')}</li>`;
-    return;
-  }
-
-  const fragment = document.createDocumentFragment();
-  // 倒序遍历，最新添加的显示在最前面
-  for (let i = whitelist.length - 1; i >= 0; i--) {
-    const isBuiltin = DEFAULT_CONFIG.whitelist.includes(whitelist[i]);
-    const item = document.createElement('li');
-    item.className = 'whitelist-item';
-    item.dataset.index = i;
-    item.innerHTML = `
-      <span class="whitelist-domain">${escapeHtml(whitelist[i])}${isBuiltin ? builtinBadgeHtml() : ''}</span>
-      <button class="btn-icon delete-whitelist" title="${i18n.getMessage('deleteRule')}" aria-label="${i18n.getMessage('deleteRule')}: ${escapeHtml(whitelist[i])}">
-        ${ICONS.trash}
-      </button>
-    `;
-    fragment.appendChild(item);
-  }
-  container.appendChild(fragment);
+  // 倒序展示，最新添加的域名在前；空态同样使用 <li>
+  document.getElementById('whitelistContainer').innerHTML = whitelist.length === 0
+    ? `<li class="empty-state">${i18n.getMessage('noWhitelistDomains')}</li>`
+    : whitelist.map((domain, index) => `
+      <li class="whitelist-item" data-index="${index}">
+        <span class="whitelist-domain">${escapeHtml(domain)}${DEFAULT_CONFIG.whitelist.includes(domain) ? builtinBadgeHtml() : ''}</span>
+        <button class="btn-icon delete-whitelist" title="${i18n.getMessage('deleteRule')}" aria-label="${i18n.getMessage('deleteRule')}: ${escapeHtml(domain)}">
+          ${ICONS.trash}
+        </button>
+      </li>
+    `).reverse().join('');
 }
 
 function addWhitelistDomain() {
@@ -172,9 +151,9 @@ function deleteWhitelistDomain(index) {
 
 function renderGlobalSettings() {
   const global = currentConfig.global;
-  document.getElementById('removeTargetSameOrigin').checked = global.removeTargetSameOrigin !== false;
-  document.getElementById('enableRedirect').checked = global.enableRedirect !== false;
-  document.getElementById('enableTracking').checked = global.enableTracking !== false;
+  for (const key of ['removeTargetSameOrigin', 'enableRedirect', 'enableTracking']) {
+    document.getElementById(key).checked = global[key] !== false;
+  }
 
   const params = Array.isArray(global.globalTrackingParams) ? global.globalTrackingParams : [];
   const container = document.getElementById('globalTrackingParamsInput');
@@ -206,11 +185,10 @@ function renderRuleList(type, containerId, rules, keyword, buildDetails) {
     container.appendChild(statsEl);
   }
 
-  // 倒序展示，新添加的规则在上方；dataset.index 仍为真实索引，委托事件不受影响
-  for (let i = filteredRules.length - 1; i >= 0; i--) {
-    const { rule, index } = filteredRules[i];
+  // 倒序展示，新添加的规则在上方；index 仍为真实索引
+  filteredRules.reverse().forEach(({ rule, index }) => {
     container.appendChild(createRuleCard(type, rule, index, buildDetails));
-  }
+  });
 }
 
 function builtinBadgeHtml() {
@@ -218,8 +196,7 @@ function builtinBadgeHtml() {
 }
 
 function isBuiltinRule(type, rule) {
-  const defaults = type === 'redirect' ? DEFAULT_CONFIG.redirectRules : DEFAULT_CONFIG.trackingRules;
-  return defaults.some(r => r.id === rule.id);
+  return DEFAULT_CONFIG[`${type}Rules`].some(defaultRule => defaultRule.id === rule.id);
 }
 
 function createRuleCard(type, rule, index, buildDetails) {
@@ -262,58 +239,40 @@ function createRuleCard(type, rule, index, buildDetails) {
   return card;
 }
 
+function ruleDetail(labelKey, value) {
+  return `<span class="rule-detail"><strong>${i18n.getMessage(labelKey)}:</strong> ${escapeHtml(value)}</span>`;
+}
+
 function redirectRuleDetails(rule) {
-  const details = [];
-  if (rule.domain) {
-    details.push(`<span class="rule-detail"><strong>${i18n.getMessage('domain')}:</strong> ${escapeHtml(rule.domain)}</span>`);
-  }
-  if (rule.param) {
-    details.push(`<span class="rule-detail"><strong>${i18n.getMessage('param')}:</strong> ${escapeHtml(rule.param)}</span>`);
-  }
-  if (rule.pathPattern) {
-    details.push(`<span class="rule-detail"><strong>${i18n.getMessage('pathPattern')}:</strong> ${escapeHtml(rule.pathPattern)}</span>`);
-  }
-  return details;
+  return [
+    rule.domain && ruleDetail('domain', rule.domain),
+    rule.param && ruleDetail('param', rule.param),
+    rule.pathPattern && ruleDetail('pathPattern', rule.pathPattern)
+  ].filter(Boolean);
 }
 
 function trackingRuleDetails(rule) {
-  const details = [];
-  if (rule.domain) {
-    details.push(`<span class="rule-detail"><strong>${i18n.getMessage('domain')}:</strong> ${escapeHtml(rule.domain)}</span>`);
-  }
-  if (rule.removeAttributes && rule.removeAttributes.length > 0) {
-    details.push(`<span class="rule-detail"><strong>${i18n.getMessage('removeAttributes')}:</strong> ${escapeHtml(rule.removeAttributes.join(', '))}</span>`);
-  }
-  if (rule.cleanUrlParams && rule.cleanUrlParams.length > 0) {
-    const paramsDisplay = rule.cleanUrlParams.includes('*') ? '*' : escapeHtml(rule.cleanUrlParams.join(', '));
-    details.push(`<span class="rule-detail"><strong>${i18n.getMessage('cleanUrlParamsShort')}:</strong> ${paramsDisplay}</span>`);
-  }
-  return details;
+  return [
+    rule.domain && ruleDetail('domain', rule.domain),
+    rule.removeAttributes?.length > 0 && ruleDetail('removeAttributes', rule.removeAttributes.join(', ')),
+    rule.cleanUrlParams?.length > 0 && ruleDetail(
+      'cleanUrlParamsShort', rule.cleanUrlParams.includes('*') ? '*' : rule.cleanUrlParams.join(', ')
+    )
+  ].filter(Boolean);
 }
 
-function renderRedirectRules() {
-  renderRuleList('redirect', 'redirectRules', currentConfig.redirectRules, redirectSearchKeyword, redirectRuleDetails);
-}
-
-function renderTrackingRules() {
-  renderRuleList('tracking', 'trackingRules', currentConfig.trackingRules, trackingSearchKeyword, trackingRuleDetails);
+function renderRules(type) {
+  const buildDetails = type === 'redirect' ? redirectRuleDetails : trackingRuleDetails;
+  renderRuleList(type, `${type}Rules`, currentConfig[`${type}Rules`], searchKeywords[type], buildDetails);
 }
 
 function filterRules(rules, keyword) {
-  if (!keyword || !keyword.trim()) {
-    return rules.map((rule, index) => ({ rule, index }));
-  }
-
-  const lowerKeyword = keyword.toLowerCase().trim();
-  const result = [];
-  rules.forEach((rule, index) => {
-    const domainMatch = (rule.domain || '').toLowerCase().includes(lowerKeyword);
-    const descMatch = (rule.description || '').toLowerCase().includes(lowerKeyword);
-    if (domainMatch || descMatch) {
-      result.push({ rule, index });
-    }
-  });
-  return result;
+  const lowerKeyword = keyword.trim().toLowerCase();
+  return rules
+    .map((rule, index) => ({ rule, index }))
+    .filter(({ rule }) => !lowerKeyword ||
+      (rule.domain || '').toLowerCase().includes(lowerKeyword) ||
+      (rule.description || '').toLowerCase().includes(lowerKeyword));
 }
 
 function initTabs() {
@@ -363,47 +322,29 @@ function initTabs() {
   });
 
   const savedTab = localStorage.getItem('linkHandlerActiveTab');
-  if (savedTab) {
-    const savedButton = document.querySelector(`[data-tab="${savedTab}"]`);
-    if (savedButton) savedButton.click();
-  }
+  if (savedTab) document.querySelector(`[data-tab="${savedTab}"]`)?.click();
 }
 
 function bindEvents() {
   initTabs();
 
-  const redirectSearchInput = document.getElementById('redirectSearch');
-  if (redirectSearchInput) {
-    redirectSearchInput.addEventListener('input', (e) => {
-      redirectSearchKeyword = e.target.value;
-      renderRedirectRules();
+  for (const type of Object.keys(searchKeywords)) {
+    document.getElementById(`${type}Search`)?.addEventListener('input', (e) => {
+      searchKeywords[type] = e.target.value;
+      renderRules(type);
     });
+    const addButtonId = `add${type[0].toUpperCase()}${type.slice(1)}Rule`;
+    document.getElementById(addButtonId).addEventListener('click', () => RuleModal.open(type));
   }
-
-  const trackingSearchInput = document.getElementById('trackingSearch');
-  if (trackingSearchInput) {
-    trackingSearchInput.addEventListener('input', (e) => {
-      trackingSearchKeyword = e.target.value;
-      renderTrackingRules();
-    });
-  }
-
-  document.getElementById('addRedirectRule').addEventListener('click', () => {
-    RuleModal.open('redirect');
-  });
-
-  document.getElementById('addTrackingRule').addEventListener('click', () => {
-    RuleModal.open('tracking');
-  });
 
   document.getElementById('whitelistForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     addWhitelistDomain();
   });
 
-  document.getElementById('removeTargetSameOrigin').addEventListener('change', autoSaveGlobalSettings);
-  document.getElementById('enableRedirect').addEventListener('change', autoSaveGlobalSettings);
-  document.getElementById('enableTracking').addEventListener('change', autoSaveGlobalSettings);
+  for (const id of ['removeTargetSameOrigin', 'enableRedirect', 'enableTracking']) {
+    document.getElementById(id).addEventListener('change', autoSaveGlobalSettings);
+  }
 
   document.getElementById('resetSettings').addEventListener('click', resetSettings);
 
@@ -488,14 +429,8 @@ function handleDelegatedClick(e) {
     const index = parseInt(ruleCard.dataset.index, 10);
     const type = ruleCard.dataset.type;
 
-    if (type === 'redirect') {
-      currentConfig.redirectRules.splice(index, 1);
-      renderRedirectRules();
-    } else if (type === 'tracking') {
-      currentConfig.trackingRules.splice(index, 1);
-      renderTrackingRules();
-    }
-
+    currentConfig[`${type}Rules`].splice(index, 1);
+    renderRules(type);
     debouncedSave();
   }
 
@@ -522,13 +457,8 @@ function handleDelegatedChange(e) {
   const type = ruleCard.dataset.type;
 
   if (e.target.classList.contains('rule-toggle')) {
-    if (type === 'redirect') {
-      currentConfig.redirectRules[index].enabled = e.target.checked;
-    } else if (type === 'tracking') {
-      currentConfig.trackingRules[index].enabled = e.target.checked;
-    }
+    currentConfig[`${type}Rules`][index].enabled = e.target.checked;
     ruleCard.classList.toggle('disabled', !e.target.checked);
-
     debouncedSave();
   }
 }
@@ -579,7 +509,7 @@ function exportSettings() {
   a.download = `link-handler-config-${new Date().toISOString().split('T')[0]}.json`;
   document.body.appendChild(a);
   a.click();
-  document.body.removeChild(a);
+  a.remove();
   URL.revokeObjectURL(url);
 
   showToast(i18n.getMessage('exportSettings'), 'success');
@@ -633,7 +563,7 @@ function showToast(message, type = 'success') {
   toast.textContent = message;
   toast.className = 'toast show ' + type;
 
-  if (toastTimer) clearTimeout(toastTimer);
+  clearTimeout(toastTimer);
   const duration = type === 'error' ? TIMING.TOAST_ERROR_DURATION : TIMING.TOAST_DURATION;
   toastTimer = setTimeout(() => {
     toast.classList.remove('show');

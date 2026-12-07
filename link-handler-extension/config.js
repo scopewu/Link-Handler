@@ -1,143 +1,54 @@
 const DEFAULT_CONFIG = {
   redirectRules: [
-    {
-      id: 'redirect-juejin',
-      domain: 'link.juejin.cn',
-      param: 'target',
-      enabled: true,
-      description: '掘金链接跳转'
-    },
-    {
-      id: 'redirect-zhihu',
-      domain: 'link.zhihu.com',
-      param: 'target',
-      enabled: true,
-      description: '知乎链接跳转'
-    },
-    {
-      id: 'redirect-weibo',
-      domain: 'weibo.cn',
-      param: 'url',
-      enabled: true,
-      description: '微博短链接'
-    },
-    {
-      id: 'redirect-csdn',
-      domain: 'link.csdn.net',
-      param: 'target',
-      enabled: true,
-      description: 'CSDN 链接跳转'
-    },
-    {
-      id: 'redirect-jianshu',
-      domain: 'jianshu.com',
-      param: 'to',
-      pathPattern: '/go',
-      enabled: true,
-      description: '简书外链跳转'
-    },
-    {
-      id: 'redirect-bilibili',
-      domain: 'link.bilibili.com',
-      param: 'url',
-      enabled: true,
-      description: 'B站链接跳转'
-    },
-    {
-      id: 'redirect-jd',
-      domain: 'link.jd.com',
-      param: 'to',
-      enabled: true,
-      description: '京东联盟链接'
-    },
-    {
-      id: 'redirect-taobao',
-      domain: 's.click.taobao.com',
-      param: 'u',
-      enabled: true,
-      description: '淘宝联盟链接'
-    },
-    {
-      id: 'redirect-sspai',
-      domain: 'sspai.com',
-      param: 'target',
-      pathPattern: '/link',
-      enabled: true,
-      description: '少数派链接跳转'
-    },
-    {
-      id: 'redirect-reddit',
-      domain: 'out.reddit.com',
-      param: 'url',
-      enabled: true,
-      description: 'Reddit 出站链接'
-    },
-    {
-      id: 'redirect-facebook',
-      domain: 'facebook.com',
-      param: 'u',
-      pathPattern: '/l.php',
-      enabled: true,
-      description: 'Facebook 链接跳转'
-    }
-  ],
+    ['juejin', 'link.juejin.cn', 'target', '掘金链接跳转'],
+    ['zhihu', 'link.zhihu.com', 'target', '知乎链接跳转'],
+    ['weibo', 'weibo.cn', 'url', '微博短链接'],
+    ['csdn', 'link.csdn.net', 'target', 'CSDN 链接跳转'],
+    ['jianshu', 'jianshu.com', 'to', '简书外链跳转', '/go'],
+    ['bilibili', 'link.bilibili.com', 'url', 'B站链接跳转'],
+    ['jd', 'link.jd.com', 'to', '京东联盟链接'],
+    ['taobao', 's.click.taobao.com', 'u', '淘宝联盟链接'],
+    ['sspai', 'sspai.com', 'target', '少数派链接跳转', '/link'],
+    ['reddit', 'out.reddit.com', 'url', 'Reddit 出站链接'],
+    ['facebook', 'facebook.com', 'u', 'Facebook 链接跳转', '/l.php']
+  ].map(([id, domain, param, description, pathPattern]) => ({
+    id: `redirect-${id}`,
+    domain,
+    param,
+    ...(pathPattern ? { pathPattern } : {}),
+    enabled: true,
+    description
+  })),
 
   trackingRules: [
-    {
-      id: 'tracking-bilibili',
-      domain: 'bilibili.com',
-      enabled: true,
-      description: 'Bilibili 跟踪清理',
-      removeAttributes: ['data-spmid', 'data-mod', 'data-idx', 'data-report-id'],
+    ['bilibili', 'bilibili.com', 'Bilibili 跟踪清理',
+      ['data-spmid', 'data-mod', 'data-idx', 'data-report-id'],
       // 黑名单制：只删跟踪参数，保留 p（分P）、t（时间戳）等功能参数
-      cleanUrlParams: [
+      [
         'spm_id_from', 'from_spmid', 'vd_source', 'from', 'seid',
         'share_source', 'share_medium', 'share_plat', 'share_session_id',
         'share_tag', 'timestamp', 'unique_k', 'up_id',
         '-Arouter', 'is_story_h5', 'broadcast_type', 'trackid'
       ]
-    },
-    {
-      id: 'tracking-weibo',
-      domain: 'weibo.com',
-      enabled: true,
-      description: '微博跟踪清理',
-      removeAttributes: ['suda-uatrack', 'suda-data', 'action-data', 'bpfilter'],
-      cleanUrlParams: ['weibo_id', 'refer_flag']
-    },
-    {
-      id: 'tracking-zhihu',
-      domain: 'zhihu.com',
-      enabled: true,
-      description: '知乎跟踪清理',
-      removeAttributes: ['data-za-detail-view-id', 'data-za-element-name', 'data-za-extra-module'],
-      cleanUrlParams: ['utm_content', 'utm_medium', 'utm_source']
-    },
-    {
-      id: 'tracking-juejin',
-      domain: 'juejin.cn',
-      enabled: true,
-      description: '掘金跟踪清理',
-      removeAttributes: [],
-      cleanUrlParams: ['utm_source', 'utm_medium', 'utm_campaign']
-    },
-    {
-      id: 'tracking-jianshu',
-      domain: 'jianshu.com',
-      enabled: true,
-      description: '简书跟踪清理',
-      removeAttributes: ['data-original'],
-      cleanUrlParams: ['utm_source', 'utm_medium']
-    },
-    {
-      id: 'tracking-csdn',
-      domain: 'csdn.net',
-      enabled: true,
-      description: 'CSDN 跟踪清理',
-      removeAttributes: ['data-report-query', 'data-report-click'],
-      cleanUrlParams: []
-    },
-  ],
+    ],
+    ['weibo', 'weibo.com', '微博跟踪清理',
+      ['suda-uatrack', 'suda-data', 'action-data', 'bpfilter'], ['weibo_id', 'refer_flag']
+    ],
+    ['zhihu', 'zhihu.com', '知乎跟踪清理',
+      ['data-za-detail-view-id', 'data-za-element-name', 'data-za-extra-module'],
+      ['utm_content', 'utm_medium', 'utm_source']
+    ],
+    ['juejin', 'juejin.cn', '掘金跟踪清理', [], ['utm_source', 'utm_medium', 'utm_campaign']],
+    ['jianshu', 'jianshu.com', '简书跟踪清理', ['data-original'], ['utm_source', 'utm_medium']],
+    ['csdn', 'csdn.net', 'CSDN 跟踪清理', ['data-report-query', 'data-report-click'], []]
+  ].map(([id, domain, description, removeAttributes, cleanUrlParams]) => ({
+    id: `tracking-${id}`,
+    domain,
+    enabled: true,
+    description,
+    removeAttributes,
+    cleanUrlParams
+  })),
 
   // 白名单（域名后缀匹配）
   whitelist: ['localhost', '::1', '127.0.0.1', 'deepseek.com'],
@@ -271,9 +182,7 @@ function canonicalize(value) {
   }
   if (value && typeof value === 'object') {
     const sorted = {};
-    Object.keys(value).sort().forEach(key => {
-      sorted[key] = canonicalize(value[key]);
-    });
+    for (const key of Object.keys(value).sort()) sorted[key] = canonicalize(value[key]);
     return sorted;
   }
   return value;
@@ -334,20 +243,23 @@ function decomposeConfig(fullConfig) {
   return diff;
 }
 
-function applyConfigDiff(defaults, diff) {
-  const removedRedirect = new Set(diff.removedBuiltinRedirectRules || []);
-  const redirectOverrides = diff.redirectRuleOverrides || {};
-  const redirectRules = defaults.redirectRules
-    .filter(r => !removedRedirect.has(r.id))
-    .map(r => redirectOverrides[r.id] ? deepCopy(redirectOverrides[r.id]) : deepCopy(r))
-    .concat(deepCopy(diff.customRedirectRules || []));
+function applyRuleDiff(defaults, overrides, removedIds, customRules) {
+  const removed = new Set(removedIds);
+  return defaults
+    .filter(rule => !removed.has(rule.id))
+    .map(rule => deepCopy(overrides[rule.id] || rule))
+    .concat(deepCopy(customRules));
+}
 
-  const removedTracking = new Set(diff.removedBuiltinTrackingRules || []);
-  const trackingOverrides = diff.trackingRuleOverrides || {};
-  const trackingRules = defaults.trackingRules
-    .filter(r => !removedTracking.has(r.id))
-    .map(r => trackingOverrides[r.id] ? deepCopy(trackingOverrides[r.id]) : deepCopy(r))
-    .concat(deepCopy(diff.customTrackingRules || []));
+function applyConfigDiff(defaults, diff) {
+  const redirectRules = applyRuleDiff(
+    defaults.redirectRules, diff.redirectRuleOverrides || {},
+    diff.removedBuiltinRedirectRules || [], diff.customRedirectRules || []
+  );
+  const trackingRules = applyRuleDiff(
+    defaults.trackingRules, diff.trackingRuleOverrides || {},
+    diff.removedBuiltinTrackingRules || [], diff.customTrackingRules || []
+  );
 
   const removedWhitelist = new Set(diff.whitelistRemoved || []);
   const whitelist = defaults.whitelist

@@ -96,7 +96,7 @@
   const REPROCESS_DEBOUNCE_MS = 150;
 
   function scheduleReprocess() {
-    if (reprocessTimer) clearTimeout(reprocessTimer);
+    clearTimeout(reprocessTimer);
     reprocessTimer = setTimeout(async () => {
       reprocessTimer = null;
       config = await getConfig();
@@ -138,13 +138,7 @@
 
   function processAllLinks() {
     if (pageWhitelisted) return;
-    const nodeList = document.querySelectorAll('a[href]:not([' + PROCESSED_MARK + '])');
-    // NodeList 转数组，避免 spread 大集合导致栈溢出
-    const links = [];
-    for (let i = 0; i < nodeList.length; i++) {
-      links.push(nodeList[i]);
-    }
-    batchProcessLinks(links);
+    batchProcessLinks(Array.from(document.querySelectorAll('a[href]:not([' + PROCESSED_MARK + '])')));
   }
 
   function clearProcessedMarksAndReprocess() {
@@ -162,10 +156,10 @@
 
     if (processTimer) cancelSchedule(processTimer);
     processTimer = null;
-    if (navigationDebounceTimer) clearTimeout(navigationDebounceTimer);
+    clearTimeout(navigationDebounceTimer);
     navigationDebounceTimer = null;
 
-    if (contentObserver) contentObserver.disconnect();
+    contentObserver?.disconnect();
     contentObserver = null;
   }
 
@@ -236,7 +230,7 @@
 
     // 阶段1：重定向解析
     if (!isFragmentOnly && config.global.enableRedirect !== false) {
-      const redirectRule = findRuleFor(redirectRuleMap, link.href, matchRedirectRule);
+      const redirectRule = findRulesFor(redirectRuleMap, link.href, matchRedirectRule)[0];
       if (redirectRule && unwrapRedirectLink(link, redirectRule)) {
         stats.redirectUnwrapped++;
       }
@@ -264,10 +258,8 @@
       if (trackingCounted) stats.trackingCleaned++;
 
       const globalParams = config.global.globalTrackingParams;
-      if (globalParams && globalParams.length > 0) {
-        const globallyCleaned = cleanUrlParams(link, globalParams);
-        if (!trackingCounted && globallyCleaned) stats.trackingCleaned++;
-      }
+      const globallyCleaned = globalParams && globalParams.length > 0 && cleanUrlParams(link, globalParams);
+      if (!trackingCounted && globallyCleaned) stats.trackingCleaned++;
     }
   }
 
@@ -290,15 +282,10 @@
     }
   }
 
-  function findRuleFor(ruleMap, href, matchFn) {
-    return findRulesFor(ruleMap, href, matchFn)[0] || null;
-  }
-
   function matchRedirectRule(url, rule) {
     if (rule.pathPattern && !url.pathname.startsWith(rule.pathPattern)) return false;
-    if (!url.searchParams.has(rule.param)) return false;
-    const val = url.searchParams.get(rule.param);
-    return !!(val && val.trim().length > 0);
+    const value = url.searchParams.get(rule.param);
+    return Boolean(value && value.trim());
   }
 
   function unwrapRedirectLink(link, rule) {
@@ -449,7 +436,7 @@
                 if (!node.hasAttribute(PROCESSED_MARK)) {
                   newLinks.push(node);
                 }
-              } else if (node.querySelectorAll) {
+              } else {
                 const links = node.querySelectorAll('a[href]:not([' + PROCESSED_MARK + '])');
                 for (let i = 0; i < links.length; i++) {
                   newLinks.push(links[i]);
@@ -495,10 +482,7 @@
     if (currentUrl === lastUrl) return;
     lastUrl = currentUrl;
 
-    if (navigationDebounceTimer) {
-      clearTimeout(navigationDebounceTimer);
-    }
-
+    clearTimeout(navigationDebounceTimer);
     navigationDebounceTimer = setTimeout(() => {
       clearProcessedMarksAndReprocess();
 

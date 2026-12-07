@@ -86,22 +86,18 @@
     return [args[0], args[1], sanitized];
   }
 
-  const originalPushState = history.pushState;
-  const originalReplaceState = history.replaceState;
-
-  history.pushState = function(...args) {
-    const sanitizedArgs = sanitizeHistoryArgs(args);
-    const result = originalPushState.apply(this, sanitizedArgs);
-    notifyNavigation();
-    return result;
+  const originalHistory = {
+    pushState: history.pushState,
+    replaceState: history.replaceState
   };
 
-  history.replaceState = function(...args) {
-    const sanitizedArgs = sanitizeHistoryArgs(args);
-    const result = originalReplaceState.apply(this, sanitizedArgs);
-    notifyNavigation();
-    return result;
-  };
+  for (const method of Object.keys(originalHistory)) {
+    history[method] = function(...args) {
+      const result = originalHistory[method].apply(this, sanitizeHistoryArgs(args));
+      notifyNavigation();
+      return result;
+    };
+  }
 
   // 用原生 replaceState 避免递归进入自己的包装层
   function sanitizeCurrentUrl() {
@@ -110,7 +106,7 @@
 
     const sanitized = sanitizeUrl(location.href, paramsToRemove);
     if (sanitized !== location.href) {
-      originalReplaceState.call(history, history.state, document.title || '', sanitized);
+      originalHistory.replaceState.call(history, history.state, document.title || '', sanitized);
       notifyNavigation();
     }
   }
@@ -122,7 +118,7 @@
     if (event.source !== window) return;
     const data = event.data;
     if (!data || data.source !== MESSAGE_SOURCE || data.type !== 'sanitize-channel') return;
-    if (!event.ports || event.ports.length !== 1) return;
+    if (event.ports.length !== 1) return;
 
     if (sanitizePort) sanitizePort.close();
     sanitizePort = event.ports[0];

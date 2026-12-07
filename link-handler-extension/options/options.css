@@ -199,19 +199,6 @@ body {
   .panel-header-text {
     flex: 1;
     min-width: 0;
-
-    h2 {
-      font-family: var(--font-display);
-      font-size: 1.25rem;
-      font-weight: 600;
-      color: var(--text-primary);
-      margin-bottom: 6px;
-    }
-
-    p {
-      color: var(--text-secondary);
-      font-size: 0.95rem;
-    }
   }
 
   .btn {
@@ -857,21 +844,6 @@ body {
 
     input {
       width: 100%;
-      padding: 12px 16px;
-      background: var(--bg-tertiary);
-      border: 1px solid var(--border-medium);
-      border-radius: var(--radius-md);
-      font-size: 0.9rem;
-      color: var(--text-primary);
-      font-family: var(--font-body);
-      transition: all var(--transition-fast);
-
-      &:focus {
-        outline: none;
-        border-color: var(--primary-400);
-        background: var(--bg-secondary);
-        box-shadow: 0 0 0 3px var(--primary-100);
-      }
     }
   }
 
